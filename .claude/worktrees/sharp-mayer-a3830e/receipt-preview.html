@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vista Previa — Recibo Térmico Caligua Restaurant</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #e5e7eb;
+      font-family: sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+      gap: 24px;
+    }
+
+    h1 {
+      font-size: 18px;
+      color: #374151;
+      letter-spacing: .03em;
+    }
+
+    .controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .controls label {
+      font-size: 13px;
+      color: #6b7280;
+      font-weight: 600;
+    }
+
+    .controls select, .controls button {
+      font-size: 13px;
+      padding: 6px 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .controls button {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+    }
+
+    /* ── Paper container ────────────────────────────────────────────────── */
+    .paper-wrap {
+      display: flex;
+      gap: 40px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .paper-label {
+      text-align: center;
+      font-size: 12px;
+      color: #9ca3af;
+      margin-bottom: 8px;
+    }
+
+    .paper {
+      background: #fff;
+      box-shadow: 0 4px 20px rgba(0,0,0,.18);
+      border-radius: 2px;
+      position: relative;
+      overflow: visible;
+    }
+
+    /* Perforación superior */
+    .paper::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      left: 0; right: 0;
+      height: 6px;
+      background: repeating-linear-gradient(
+        90deg,
+        transparent 0, transparent 4px,
+        #e5e7eb 4px, #e5e7eb 8px
+      );
+    }
+
+    /* Borde de corte inferior */
+    .paper::after {
+      content: "";
+      position: absolute;
+      bottom: -4px;
+      left: 0; right: 0;
+      height: 4px;
+      background: repeating-linear-gradient(
+        90deg,
+        #9ca3af 0, #9ca3af 6px,
+        transparent 6px, transparent 12px
+      );
+    }
+
+    /* ── Ticket de 80 mm ── */
+    .paper-80 {
+      width: 302px;   /* 80mm a 96dpi */
+      padding: 10px 8px 16px 8px;
+    }
+
+    /* ── Ticket de 58 mm ── */
+    .paper-58 {
+      width: 218px;   /* 58mm a 96dpi */
+      padding: 8px 6px 14px 6px;
+    }
+
+    /* ── Contenido del recibo ── */
+    .receipt {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 11.5px;
+      line-height: 1.38;
+      color: #111;
+      white-space: pre;
+      overflow: hidden;
+    }
+
+    .receipt.small {
+      font-size: 10.5px;
+    }
+
+    .receipt .center  { display: block; text-align: center; white-space: pre-wrap; }
+    .receipt .bold    { font-weight: 700; }
+    .receipt .row     { display: flex; justify-content: space-between; }
+    .receipt .note    { color: #444; }
+
+    .logo-placeholder {
+      display: block;
+      text-align: center;
+      font-size: 22px;
+      letter-spacing: 2px;
+      margin-bottom: 2px;
+    }
+
+    /* ── Kitchen ticket paper ── */
+    .kitchen { background: #fffbeb; }
+    .kitchen::before { background: repeating-linear-gradient(90deg, transparent 0, transparent 4px, #fde68a 4px, #fde68a 8px); }
+    .kitchen::after  { background: repeating-linear-gradient(90deg, #92400e 0, #92400e 6px, transparent 6px, transparent 12px); }
+
+    /* ── Kitchen receipt — texto grande para lectura a distancia ── */
+    .receipt-kitchen {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 17px;
+      line-height: 1.45;
+      color: #111;
+      overflow: hidden;
+    }
+    .receipt-kitchen.small { font-size: 14px; }
+
+    .receipt-kitchen .k-label {
+      display: block;
+      text-align: center;
+      font-weight: 700;
+      font-size: 1.15em;
+      letter-spacing: .12em;
+      padding: 2px 0;
+    }
+    .receipt-kitchen .k-order {
+      display: block;
+      text-align: center;
+      font-weight: 900;
+      font-size: 2em;
+      line-height: 1.2;
+    }
+    .receipt-kitchen .k-meta {
+      display: block;
+      text-align: center;
+      font-size: 0.88em;
+      color: #555;
+    }
+    .receipt-kitchen .k-divider {
+      border: none;
+      border-top: 2px dashed #888;
+      margin: 7px 0;
+    }
+    .receipt-kitchen .k-alert {
+      display: block;
+      font-weight: 700;
+      font-size: 1em;
+      background: #fde68a;
+      border-left: 4px solid #d97706;
+      padding: 4px 6px;
+      word-break: break-word;
+      white-space: normal;
+      margin: 4px 0;
+    }
+    .receipt-kitchen .k-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      padding: 5px 0 3px;
+      border-bottom: 1px dotted #bbb;
+      gap: 8px;
+    }
+    .receipt-kitchen .k-name {
+      flex: 1;
+      word-break: break-word;
+      white-space: normal;
+      font-size: 1.1em;
+    }
+    .receipt-kitchen .k-qty {
+      font-size: 1.8em;
+      font-weight: 900;
+      white-space: nowrap;
+      min-width: 2.2em;
+      text-align: right;
+      color: #1d4ed8;
+    }
+    .receipt-kitchen .k-note {
+      display: block;
+      font-size: 0.85em;
+      font-weight: 600;
+      color: #7c2d12;
+      padding: 1px 0 5px 10px;
+      word-break: break-word;
+      white-space: normal;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Vista Previa — Recibos Térmicos · Caligua Restaurant</h1>
+
+<div class="controls">
+  <label>Papel:</label>
+  <select id="sizeSelect" onchange="updateSize()">
+    <option value="80" selected>80 mm (48 chars)</option>
+    <option value="58">58 mm (32 chars)</option>
+  </select>
+</div>
+
+<div class="paper-wrap">
+
+  <!-- ═══════════════════════════════════════════════════
+       1. RECIBO DE VENTA
+  ════════════════════════════════════════════════════ -->
+  <div>
+    <p class="paper-label">Recibo de Venta</p>
+    <div class="paper paper-80" id="receiptPaper">
+      <div class="receipt" id="receipt80">
+<span class="logo-placeholder">🏪</span>
+<span class="center bold">CALIGUA RESTAURANT BBQ&amp;GRILL</span>
+<span class="center">Av. Reforma 9-55, Zona 10</span>
+<span class="center">Tel: 2345-6789</span>
+<span class="center">NIT: 1234567-8</span>
+------------------------------------------------
+<span class="center bold">ORDEN #47</span>
+<span class="center">Mesa 3</span>
+29/04/2026, 20:14:32
+Atendió: Carlos García
+------------------------------------------------
+<div class="row"><span>2x Chuletón de Res        </span><span>Q190.00</span></div>
+<div class="row"><span>1x Pasta Carbonara         </span><span>Q75.00</span></div>
+  <span class="note">  >> Sin ajo, extra queso</span>
+<div class="row"><span>3x Refresco Natural        </span><span>Q60.00</span></div>
+<div class="row"><span>1x Postre del día          </span><span>Q35.00</span></div>
+------------------------------------------------
+<div class="row"><span>Subtotal:</span><span>Q360.00</span></div>
+<div class="row"><span>Propina (10%):</span><span>Q36.00</span></div>
+<div class="row bold"><span>TOTAL:</span><span>Q396.00</span></div>
+<div class="row"><span>Efectivo:</span><span>Q400.00</span></div>
+<div class="row"><span>Cambio:</span><span>Q4.00</span></div>
+------------------------------------------------
+<span class="center">¡Gracias por su visita!</span>
+<span class="center">Vuelva pronto 🙂</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════
+       2. TICKET DE COCINA
+  ════════════════════════════════════════════════════ -->
+  <div>
+    <p class="paper-label">Ticket de Cocina</p>
+    <div class="paper paper-80 kitchen" id="kitchenPaper">
+      <div class="receipt-kitchen" id="kitchen80">
+        <span class="k-label">★ COCINA ★</span>
+        <span class="k-order">ORDEN #47</span>
+        <span class="k-label">Mesa 3</span>
+        <span class="k-meta">29/04/2026 · 20:14:33</span>
+        <hr class="k-divider">
+        <span class="k-alert">⚠ NOTA: Alérgico a mariscos</span>
+        <hr class="k-divider">
+        <div class="k-item">
+          <span class="k-name">Chuletón de Res</span>
+          <span class="k-qty">×2</span>
+        </div>
+        <div class="k-item">
+          <span class="k-name">Pasta Carbonara</span>
+          <span class="k-qty">×1</span>
+        </div>
+        <span class="k-note">&gt;&gt; Sin ajo, extra queso</span>
+        <div class="k-item">
+          <span class="k-name">Postre del día</span>
+          <span class="k-qty">×1</span>
+        </div>
+        <hr class="k-divider">
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════
+       3. RESUMEN DEL DÍA (cierre)
+  ════════════════════════════════════════════════════ -->
+  <div>
+    <p class="paper-label">Resumen Diario</p>
+    <div class="paper paper-80" id="summaryPaper">
+      <div class="receipt" id="summary80">
+<span class="center bold">CALIGUA RESTAURANT BBQ&amp;GRILL</span>
+<span class="center">Av. Reforma 9-55, Zona 10</span>
+------------------------------------------------
+<span class="center bold">RESUMEN VENTAS DEL DIA</span>
+<span class="center">2026-04-29</span>
+------------------------------------------------
+<div class="row"><span>#VENTA   TOTAL    </span><span>PROPINA</span></div>
+------------------------------------------------
+<div class="row"><span>#42  Q210.00          </span><span>Q21.00</span></div>
+<div class="row"><span>#43  Q88.00           </span><span>Q0.00</span></div>
+<div class="row"><span>#44  Q145.00          </span><span>Q14.50</span></div>
+<div class="row"><span>#45  Q320.00          </span><span>Q32.00</span></div>
+<div class="row"><span>#46  Q67.50           </span><span>Q0.00</span></div>
+<div class="row"><span>#47  Q396.00          </span><span>Q36.00</span></div>
+------------------------------------------------
+<div class="row bold"><span>Ventas:</span><span>Q1,226.50</span></div>
+<div class="row bold"><span>Propinas:</span><span>Q103.50</span></div>
+<div class="row bold"><span>TOTAL DIA:</span><span>Q1,330.00</span></div>
+------------------------------------------------
+<span class="center">6 ventas</span>
+<span class="center">¡Buen trabajo equipo!</span>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /.paper-wrap -->
+
+<!-- ════════════════════════════════════════════════════
+     LEYENDA TÉCNICA
+════════════════════════════════════════════════════ -->
+<details style="max-width:640px;width:100%;background:#fff;border-radius:8px;padding:16px;font-size:13px;color:#374151;border:1px solid #e5e7eb;">
+  <summary style="cursor:pointer;font-weight:700;color:#1f2937;margin-bottom:8px;">Especificaciones técnicas del sistema de impresión</summary>
+  <table style="width:100%;border-collapse:collapse;margin-top:10px;">
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">Protocolo</td>
+      <td style="padding:4px 8px;">ESC/POS (Epson, Rongta, Xprinter)</td>
+    </tr>
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">Transporte</td>
+      <td style="padding:4px 8px;">TCP Socket (puerto 9100) ó CUPS/IPP</td>
+    </tr>
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">80 mm</td>
+      <td style="padding:4px 8px;">576 dots · 48 chars/línea · Font A (12×24 dots)</td>
+    </tr>
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">58 mm</td>
+      <td style="padding:4px 8px;">384 dots · 32 chars/línea · Font A (12×24 dots)</td>
+    </tr>
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">Logo</td>
+      <td style="padding:4px 8px;">PNG/JPG → rasterizado GS v 0 (1-bit, nearest-neighbor)</td>
+    </tr>
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">Márgenes</td>
+      <td style="padding:4px 8px;">Configurables en mm (GS L / GS W)</td>
+    </tr>
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">Moneda</td>
+      <td style="padding:4px 8px;">Quetzal guatemalteco (Q)</td>
+    </tr>
+    <tr>
+      <td style="padding:4px 8px;font-weight:600;color:#6b7280;">Modo impresoras</td>
+      <td style="padding:4px 8px;">Single (1 física) ó Dual (cocina + barra separadas)</td>
+    </tr>
+  </table>
+  <br>
+  <strong>Archivos clave:</strong>
+  <ul style="margin-top:6px;padding-left:18px;line-height:1.8;">
+    <li><code>apps/backend/src/utils/escpos-builder.js</code> — Generación de bytes ESC/POS</li>
+    <li><code>apps/backend/src/utils/escpos-logo.js</code> — Rasterización de logo</li>
+    <li><code>apps/backend/src/controllers/print.controller.js</code> — Lógica de impresión</li>
+    <li><code>apps/backend/src/routes/print.routes.js</code> — API routes</li>
+    <li><code>apps/pos-tablet/src/features/admin/PrinterManager.tsx</code> — UI de configuración</li>
+  </ul>
+</details>
+
+<script>
+  function updateSize() {
+    const mm = document.getElementById('sizeSelect').value;
+    const is80 = mm === '80';
+
+    // Actualizar ancho de papel
+    ['receiptPaper','kitchenPaper','summaryPaper'].forEach(id => {
+      const el = document.getElementById(id);
+      el.className = `paper ${id === 'kitchenPaper' ? 'kitchen ' : ''}paper-${mm}`;
+    });
+
+    // Recibos de venta y resumen (monoespaciado compacto)
+    ['receipt80','summary80'].forEach(id => {
+      document.getElementById(id).className = `receipt${is80 ? '' : ' small'}`;
+    });
+
+    // Ticket de cocina (fuente grande)
+    document.getElementById('kitchen80').className = `receipt-kitchen${is80 ? '' : ' small'}`;
+
+    // Ajustar divisores de texto en recibos compactos
+    if (!is80) {
+      ['receipt80','summary80'].forEach(id => {
+        document.getElementById(id).querySelectorAll('*').forEach(n => {
+          if (n.children.length === 0 && n.textContent.startsWith('---')) {
+            n.textContent = '--------------------------------';
+          }
+        });
+      });
+    } else {
+      location.reload();
+    }
+  }
+</script>
+
+</body>
+</html>

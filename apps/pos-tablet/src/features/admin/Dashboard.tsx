@@ -265,6 +265,7 @@ export default function Dashboard() {
   const [kpi,               setKpi]               = useState<KPIData | null>(null);
   const [sales,             setSales]             = useState<SaleRow[]>([]);
   const [printLoading,      setPrintLoading]      = useState(false);
+  const [printingIds,       setPrintingIds]       = useState<Set<number>>(new Set());
   const [reportFormat,      setReportFormat]      = useState<"excel" | "pdf">("excel");
   const [downloadingPreset, setDownloadingPreset] = useState<Preset | null>(null);
   const [emailingPreset,    setEmailingPreset]    = useState<Preset | null>(null);
@@ -352,6 +353,25 @@ export default function Dashboard() {
       show(err instanceof Error ? err.message : "Error al descargar el reporte", { type: "error" });
     } finally {
       if (mountedRef.current) setDownloadingPreset(null);
+    }
+  };
+
+  const handlePrintSale = async (saleId: number) => {
+    if (printingIds.has(saleId)) return;
+    setPrintingIds(prev => new Set(prev).add(saleId));
+    try {
+      await apiRequest("/print/receipt", {
+        method: "POST",
+        body: JSON.stringify({ sale_id: saleId }),
+        timeoutMs: 10_000,
+      });
+      if (mountedRef.current) show("Ticket enviado a la impresora", { type: "success" });
+    } catch (err: unknown) {
+      if (mountedRef.current)
+        show(err instanceof Error ? err.message : "Impresora no disponible", { type: "error" });
+    } finally {
+      if (mountedRef.current)
+        setPrintingIds(prev => { const s = new Set(prev); s.delete(saleId); return s; });
     }
   };
 
@@ -591,6 +611,7 @@ export default function Dashboard() {
                 <span className="dash-sales-seller">Vendedor</span>
                 <span className="dash-sales-date">Fecha</span>
                 <span className="dash-sales-total">Total</span>
+                <span className="dash-sales-print-col" />
               </div>
               {sales.map(s => (
                 <div key={s.id} className="dash-sales-row">
@@ -598,6 +619,17 @@ export default function Dashboard() {
                   <span className="dash-sales-seller">{s.seller}</span>
                   <span className="dash-sales-date">{s.date}</span>
                   <span className="dash-sales-total">{fmt(s.total)}</span>
+                  <button
+                    className="dash-sales-print-btn"
+                    title="Imprimir recibo"
+                    disabled={printingIds.has(s.id)}
+                    onClick={() => void handlePrintSale(s.id)}
+                  >
+                    {printingIds.has(s.id)
+                      ? <span className="dash-sales-print-spinner" />
+                      : <PrintIcon />
+                    }
+                  </button>
                 </div>
               ))}
             </div>

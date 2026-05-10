@@ -1,92 +1,62 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guía para Claude Code al trabajar en este repositorio.
 
-## Working Rules
+## Reglas
 
-1. Think before acting. Read existing files before writing code.
-2. Be concise in output but thorough in reasoning.
-3. Prefer editing over rewriting whole files.
-4. Do not re-read files you have already read unless the file may have changed.
-5. Test your code before declaring done.
-6. No sycophantic openers or closing fluff.
-7. Keep solutions simple and direct.
-8. User instructions always override this file.
+1. Pensar antes de actuar. Leer archivos existentes antes de escribir.
+2. Salida concisa, razonamiento exhaustivo.
+3. Editar antes que reescribir.
+4. No releer archivos ya leídos salvo que hayan cambiado.
+5. Probar antes de declarar listo.
+6. Sin aperturas aduladoras ni cierres innecesarios.
+7. Soluciones simples y directas.
+8. Las instrucciones del usuario priman sobre este archivo.
 
-## Project Overview
+## Visión general
 
-**Fénix 2.0** — a full-stack POS (Point of Sale) system. Monorepo with npm workspaces containing a desktop Electron app, tablet/mobile web interfaces, a Node.js/Express backend, and shared packages.
+**Fénix 2.0** — POS full-stack con SQLite. Monorepo con npm workspaces.
 
-## Commands
+El backend Node corre en Express (puerto 3000). El frontend React/TypeScript se sirve con Vite en dev o pre-compilado en producción. Ambos accesibles en red local.
+
+## Comandos
+
+### Raíz
+```bash
+npm run dev          # backend + pos-tablet en paralelo
+npm run build        # build pos-tablet
+npm run start:backend
+```
 
 ### Backend (`apps/backend`)
 ```bash
-npm run dev          # Start with nodemon (auto-reload)
-npm start            # Production start
-npm run build        # Syntax-check all .js files
-npm run init-db      # Create DB schema and seed data
-npm run create-admin # Create admin user
+npm run dev          # nodemon
+npm start            # producción
+npm run build        # syntax check
+npm run init-db
+npm run create-admin
 ```
 
-### Desktop (`apps/pos-desktop`)
+### pos-tablet (`apps/pos-tablet`)
 ```bash
-npm run dev            # Vite dev server only
-npm run electron:dev   # Vite + Electron concurrently (full dev mode)
-npm run build          # tsc + vite production build
-npm run electron       # Run Electron on built dist/
-npm run build:electron # Build + package NSIS installer
+npm run dev
+npm run build
+npm run preview
 ```
 
-### Tablet (`apps/pos-tablet`)
-```bash
-npm run dev     # Vite dev server
-npm run build   # tsc + vite production build
-npm run preview # Preview built app
+## Layout
+
+```
+apps/backend     Express API (Node ESM, SQLite)
+apps/pos-tablet  React/TypeScript (núcleo del sistema)
+apps/shell       Wrapper Electron opcional (no se usa en deploy Linux 24/7)
+packages/ui-kit  Componentes React compartidos
 ```
 
-### PostgreSQL (Windows)
-```bash
-start-postgres.bat   # Start local Postgres instance
-stop-postgres.bat    # Stop it
-```
+## Backend (Express, puerto 3000)
 
-## Architecture
+Patrón MVC: `routes/ → controllers/ → services/ → models/ → SQLite`. Rutas: `/api/auth`, `/api/products`, `/api/categories`, `/api/sales`, `/api/orders`, `/api/reports`, `/api/users`, `/api/roles`, `/api/settings`, `/api/print`. Auth con JWT.
 
-### Monorepo layout
-```
-apps/backend         Express API server (Node.js ES modules)
-apps/pos-desktop     Electron + React/TypeScript desktop app
-apps/pos-tablet      React/TypeScript tablet web app
-apps/pos-mobile      Mobile app (minimal, early stage)
-packages/ui-kit      Shared React components (@pos/ui-kit)
-packages/api-client  Shared API client (@pos/api-client)
-packages/shred-types Shared TypeScript types (@pos/shred-types)
-```
+## Base de datos
 
-### Backend (Express, port 3000)
-Follows an MVC-like pattern: `routes/ → controllers/ → services/ → models/ → PostgreSQL`. Key route groups: `/api/auth`, `/api/products`, `/api/categories`, `/api/sales`, `/api/orders`, `/api/reports`, `/api/users`, `/api/roles`, `/api/settings`, `/api/print`.
-
-Auth uses JWT tokens; backend middleware validates them on protected routes.
-
-### Desktop app (Electron)
-- `main.js` — Electron main process: spawns the backend server, manages the BrowserWindow, handles IPC for printing (ESC/POS, receipt PDF), and manages `pos.db` in AppData.
-- `preload.js` — IPC bridge exposed to the renderer.
-- `src/` — React/TypeScript renderer; mirrors the tablet structure.
-
-### Frontend feature structure (desktop & tablet share this pattern)
-```
-src/features/auth/      Login
-src/features/pos/       POS sales screen, open orders
-src/features/admin/     Product, staff, category management
-src/features/reports/   Dashboard, logout summary
-src/features/sales/     Sales history and management
-src/services/api.ts     Central apiRequest() → http://localhost:3000
-```
-
-### Data flow (sale example)
-1. UI calls `apiRequest('/sales', { method: 'POST', body })` with JWT in header.
-2. Express route → SalesController → `sales.service.createSale()` → PostgreSQL.
-3. On success, desktop can print receipt via IPC → Electron main → system printer.
-
-### Database
-PostgreSQL. Schema initialized by `apps/backend/src/config/db.init.js`. Key table groups: auth (`roles`, `permissions`, `users`), catalog (`categories`, `products`, `inventory_movements`), transactions (`sales`, `sale_items`, `orders`, `order_items`). Connection pool configured via `.env`.
+SQLite local. Esquema en `apps/backend/src/config/db.init.js`. Conexión vía `apps/backend/.env` (`SQLITE_PATH`).

@@ -1,6 +1,8 @@
 node_modules/
-pgdata/
-pgsql/
-postgres-server.log
-CON
 *.log
+*.db
+.env
+.env.local
+.env.production.local
+dist/
+dist-electron/

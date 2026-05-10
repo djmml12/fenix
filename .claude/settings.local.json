@@ -13,7 +13,7 @@
       "Bash(node --input-type=module *)",
       "Bash(node --check src/controllers/settings.controller.js)",
       "Bash(node --check src/routes/settings.routes.js)",
-      "Bash(bash -n \"C:/MisProyectos/OpenCodeTest/caliguapostgreslinux/install-linux-24x7-autostart.sh\")"
+      "Bash(bash -n \"C:/Users/DJMER/Desktop/fenix sqlite/fenix/install-linux-24x7-autostart.sh\")"
     ]
   }
 }

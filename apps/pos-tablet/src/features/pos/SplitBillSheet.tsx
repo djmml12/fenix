@@ -34,8 +34,6 @@ interface Props {
   onClose: () => void;
   cart: CartItem[];
   cartTotal: number;
-  orderRef: string;
-  currentOrderId: number | null;
   /** Se llama cuando TODOS los comensales han pagado */
   onAllPaid: (lastSaleId: number | null) => void;
 }
@@ -102,7 +100,7 @@ function PrinterIcon() {
 ══════════════════════════════════════════════════════════════ */
 
 export default function SplitBillSheet({
-  open, onClose, cart, cartTotal, orderRef, currentOrderId, onAllPaid,
+  open, onClose, cart, cartTotal, onAllPaid,
 }: Props) {
   const { show } = useToast();
 
@@ -205,12 +203,7 @@ export default function SplitBillSheet({
     items: items.map(i => ({ product_id: i.productId, quantity: i.quantity, price: i.price })),
     total,
     ...(includeTip ? {} : { tip_amount: 0, tip_percentage: 0 }),
-    order_id: currentOrderId ?? undefined,
-    reference: [
-      "SUB CUENTA",
-      seatLabel ?? undefined,
-      orderRef || undefined,
-    ].filter(Boolean).join(" · ") || undefined,
+    reference: ["SUB CUENTA", seatLabel ?? undefined].filter(Boolean).join(" · ") || undefined,
   });
 
   /** Imprime el recibo de una venta ya cobrada */
@@ -279,7 +272,7 @@ export default function SplitBillSheet({
       );
       const result = await apiRequest("/sales", {
         method: "POST",
-        body: JSON.stringify({ ...body, order_id: currentOrderId ?? undefined }),
+        body: JSON.stringify(body),
       }) as { id?: number };
 
       show(`Cuenta dividida cobrada — ${fmt(cartTotal)}`, { type: "success" });

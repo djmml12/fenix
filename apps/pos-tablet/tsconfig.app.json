@@ -18,8 +18,11 @@
 
     /* Path alias — mirrors vite.config alias */
     "paths": {
-      "@pos/ui-kit": ["../../packages/ui-kit/src"],
-      "@pos/ui-kit/*": ["../../packages/ui-kit/src/*"]
+      "@pos/ui-kit":     ["../../packages/ui-kit/src"],
+      "@pos/ui-kit/*":   ["../../packages/ui-kit/src/*"],
+      "@pos/types":      ["../../packages/types/src"],
+      "@pos/api-client": ["../../packages/api-client/src"],
+      "@pos/auth":       ["../../packages/auth/src"]
     },
 
     /* Linting */
@@ -30,5 +33,11 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "../../packages/ui-kit/src"]
+  "include": [
+    "src",
+    "../../packages/ui-kit/src",
+    "../../packages/types/src",
+    "../../packages/api-client/src",
+    "../../packages/auth/src"
+  ]
 }

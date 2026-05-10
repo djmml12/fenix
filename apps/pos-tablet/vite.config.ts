@@ -9,7 +9,10 @@ export default defineConfig({
 
   resolve: {
     alias: {
-      "@pos/ui-kit": path.resolve(__dirname, "../../packages/ui-kit/src"),
+      "@pos/ui-kit":    path.resolve(__dirname, "../../packages/ui-kit/src"),
+      "@pos/types":     path.resolve(__dirname, "../../packages/types/src"),
+      "@pos/api-client": path.resolve(__dirname, "../../packages/api-client/src"),
+      "@pos/auth":      path.resolve(__dirname, "../../packages/auth/src"),
     },
   },
 

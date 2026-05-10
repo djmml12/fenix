@@ -9,6 +9,7 @@ export interface TicketConfig {
   header_text:      string;
   footer_text:      string;
   logo_data_url:    string;
+  logo_size_pct:    number;
 }
 
 interface Props {
@@ -89,6 +90,7 @@ export default function TicketPreview({ config }: Props) {
               src={config.logo_data_url}
               alt="Logo"
               className="pc-ticket-logo"
+              style={{ width: `${config.logo_size_pct ?? 100}%`, maxHeight: "none" }}
             />
           )}
 

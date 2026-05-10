@@ -247,3 +247,29 @@
 .em-save-row {
   padding-top: 4px;
 }
+
+/* Surface Go Gen1 profile (3:2, effective viewport ~1200x800 at 150% DPI) */
+@media (min-aspect-ratio: 1.45/1) and (max-aspect-ratio: 1.75/1) and (max-width: 1850px) {
+  .em-scroll {
+    padding: 12px 14px 20px;
+  }
+  .em-body {
+    max-width: 760px;
+    gap: 10px;
+  }
+  .em-section {
+    padding: 14px;
+    gap: 10px;
+  }
+  .em-grid-2 {
+    gap: 8px;
+  }
+  .em-toggle-label {
+    font-size: 14px;
+  }
+  .em-toggle-desc,
+  .em-note,
+  .em-test-desc {
+    font-size: 12px;
+  }
+}

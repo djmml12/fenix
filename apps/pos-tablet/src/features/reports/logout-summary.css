@@ -300,3 +300,17 @@
   .ls-kpi-card { padding: 6px 8px; }
   .ls-kpi-value { font-size: 13px; }
 }
+
+/* Surface Go Gen1 profile (3:2, effective viewport ~1200x800 at 150% DPI) */
+@media (min-aspect-ratio: 1.45/1) and (max-aspect-ratio: 1.75/1) and (max-width: 1850px) {
+  .ls-shell { padding: 10px 16px; }
+  .ls-card  {
+    width: min(100%, 700px);
+    max-height: calc(100dvh - 20px);
+    padding: 14px 16px 14px;
+    gap: 10px;
+  }
+  .ls-kpi-card { padding: 9px 10px; }
+  .ls-kpi-value { font-size: 15px; }
+  .ls-sale-row { padding: 7px 10px; }
+}

@@ -5,6 +5,26 @@
 /* ── Shell ──────────────────────────────────────────────────── */
 
 .al-layout {
+  --fx-red: #ef3f17;
+  --fx-orange: #f26a2e;
+  --fx-yellow: #f2bc27;
+  --fx-coal: #1a1a1a;
+  --fx-cream: #f6f1e8;
+  --fx-ink: #2b241f;
+  --primary: var(--fx-red);
+  --primary-bg: #fff1db;
+  --canvas: var(--fx-cream);
+  --surface: #fffaf1;
+  --surface-raised: #fff4e3;
+  --border: rgba(239, 63, 23, 0.22);
+  --text-1: var(--fx-ink);
+  --text-2: #4f3f32;
+  --text-3: #826f60;
+  --success: #c77711;
+  --success-bg: rgba(242, 188, 39, 0.18);
+  --warning: var(--fx-orange);
+  --danger: #cf2f17;
+  --sidebar-bg: linear-gradient(180deg, #1a1a1a 0%, #2c1710 100%);
   display: grid;
   grid-template-columns: 240px 1fr;
   height: 100dvh;
@@ -294,10 +314,10 @@
 
 .inv-stock-badge:active { transform: scale(0.9); }
 
-.inv-stock-badge--ok    { background: rgba(22, 163, 74, 0.12);  color: #15803d; }
-.inv-stock-badge--low   { background: rgba(217, 119, 6, 0.12);  color: #b45309; }
-.inv-stock-badge--crit  { background: rgba(220, 38, 38, 0.12);  color: #b91c1c; }
-.inv-stock-badge--zero  { background: var(--border);             color: var(--text-3); }
+.inv-stock-badge--ok    { background: rgba(242, 188, 39, 0.18); color: #8b5a08; }
+.inv-stock-badge--low   { background: rgba(242, 106, 46, 0.14); color: #ad3f12; }
+.inv-stock-badge--crit  { background: rgba(239, 63, 23, 0.14);  color: #a92211; }
+.inv-stock-badge--zero  { background: rgba(26, 26, 26, 0.08);   color: var(--text-3); }
 
 .inv-price-badge {
   font-size: 15px;
@@ -411,16 +431,16 @@
 .dash-kpi-card--highlight { background: var(--primary); }
 
 .dash-kpi-card--profit {
-  background: #14532d;   /* dark green */
+  background: #4a2f09;   /* dark amber */
 }
-.dash-kpi-card--profit .dash-kpi-label { color: rgba(134, 239, 172, 0.7); }
-.dash-kpi-card--profit .dash-kpi-value { color: #86efac; }
+.dash-kpi-card--profit .dash-kpi-label { color: rgba(242, 188, 39, 0.65); }
+.dash-kpi-card--profit .dash-kpi-value { color: #f7cf61; }
 
 .dash-kpi-card--danger  {
-  background: #7f1d1d;   /* dark red */
+  background: #6a190f;   /* deep ember red */
 }
-.dash-kpi-card--danger  .dash-kpi-label { color: rgba(252, 165, 165, 0.7); }
-.dash-kpi-card--danger  .dash-kpi-value { color: #fca5a5; }
+.dash-kpi-card--danger  .dash-kpi-label { color: rgba(255, 170, 150, 0.72); }
+.dash-kpi-card--danger  .dash-kpi-value { color: #ffd0c4; }
 
 .dash-section-title {
   font-size: 15px;
@@ -498,6 +518,49 @@
   min-width: 90px;
   text-align: right;
 }
+
+.dash-sales-print-col {
+  width: 36px;
+  flex-shrink: 0;
+}
+
+.dash-sales-print-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.dash-sales-print-btn:hover:not(:disabled) {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.dash-sales-print-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dash-sales-print-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── Charts ──────────────────────────────────────────────────── */
 
@@ -712,8 +775,8 @@
   letter-spacing: 0.04em;
 }
 
-.staff-status--active   { background: rgba(22, 163, 74, 0.12);  color: #15803d; }
-.staff-status--inactive { background: rgba(220, 38, 38, 0.12);  color: #b91c1c; }
+.staff-status--active   { background: rgba(242, 188, 39, 0.2);  color: #8b5a08; }
+.staff-status--inactive { background: rgba(239, 63, 23, 0.16);  color: #a92211; }
 
 /* ── Tips ───────────────────────────────────────────────────── */
 
@@ -873,4 +936,87 @@
 
   .al-nav-icon { color: var(--text-2); }
   .al-nav-btn--active .al-nav-icon { color: var(--primary); }
+}
+
+/* Surface Go Gen1 profile (3:2, effective viewport ~1200x800 at 150% DPI) */
+@media (min-aspect-ratio: 1.45/1) and (max-aspect-ratio: 1.75/1) and (max-width: 1850px) {
+  .al-layout {
+    grid-template-columns: 208px 1fr;
+  }
+
+  .al-sidebar-header {
+    padding: 14px 12px 10px;
+  }
+
+  .al-sidebar-title {
+    font-size: 17px;
+  }
+
+  .al-nav {
+    padding: 8px 8px 0;
+    gap: 2px;
+  }
+
+  .al-nav-btn {
+    height: 46px;
+    gap: 10px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .al-sidebar-footer {
+    padding: 8px;
+    gap: 5px;
+  }
+
+  .av-header {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .av-title {
+    font-size: 18px;
+  }
+
+  .inv-cats {
+    padding: 8px 10px;
+  }
+
+  .inv-product-row {
+    padding: 10px 12px;
+    min-height: 56px;
+    gap: 10px;
+  }
+
+  .inv-product-name {
+    font-size: 14px;
+  }
+
+  .dash-content {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .dash-kpi-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 8px;
+  }
+
+  .dash-kpi-card {
+    padding: 12px 12px;
+  }
+
+  .dash-kpi-value {
+    font-size: 19px;
+  }
+
+  .dash-sales-row {
+    padding: 10px 12px;
+    min-height: 48px;
+  }
+
+  .al-form {
+    padding: 0 14px 18px;
+    gap: 10px;
+  }
 }

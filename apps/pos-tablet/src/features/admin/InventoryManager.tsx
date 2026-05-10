@@ -120,11 +120,6 @@ export default function InventoryManager({ role = "admin" }: Props) {
   const [draft,      setDraft]      = useState<ProductDraft>({});
   const [saving,     setSaving]     = useState(false);
 
-  /* Auto-open virtual keyboard while product form is active */
-  useEffect(() => {
-    setKeyboardOpen(showForm);
-  }, [showForm, setKeyboardOpen]);
-
   /* Stock adjust BottomSheet */
   const [showStock,   setShowStock]   = useState(false);
   const [stockTarget, setStockTarget] = useState<Product | null>(null);
@@ -134,6 +129,11 @@ export default function InventoryManager({ role = "admin" }: Props) {
   const [showCatForm,  setShowCatForm]  = useState(false);
   const [newCatName,   setNewCatName]   = useState("");
   const [savingCat,    setSavingCat]    = useState(false);
+
+  /* Auto-open virtual keyboard while text forms are active */
+  useEffect(() => {
+    setKeyboardOpen(showForm || showCatForm);
+  }, [showForm, showCatForm, setKeyboardOpen]);
 
   /* Stock thresholds BottomSheet */
   const [showThresholds,  setShowThresholds]  = useState(false);

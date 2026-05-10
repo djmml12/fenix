@@ -40,13 +40,32 @@ interface CartItem {
   notes?: string;
 }
 
-interface SavedOrder {
+interface PaidSale {
   id: number;
   monthly_number?: number;
   reference: string;
   total: number | string;
+  tip_amount?: number | string;
   items_count?: number;
   created_at: string;
+}
+
+interface OpenTicket {
+  id: string;
+  label: string;
+  cart: CartItem[];
+  notes: string;
+  createdAt: number;
+}
+
+const OPEN_TICKETS_KEY = "pos_open_tickets_v1";
+
+interface SaleDetailItem {
+  id: number;
+  name: string;
+  quantity: number;
+  price: number;
+  notes?: string;
 }
 
 /* ── Helpers ──────────────────────────────────────────────── */
@@ -265,11 +284,26 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
 
   /* Cart */
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [currentOrderId, setCurrentOrderId] = useState<number | null>(null);
-  const [currentOrderMonthlyNum, setCurrentOrderMonthlyNum] = useState<number | null>(null);
-  const [orderRef, setOrderRef] = useState("");
   const [orderNotes, setOrderNotes] = useState<string>("");
   const [editingItemNotesId, setEditingItemNotesId] = useState<number | null>(null);
+
+  /* Open tickets — solo en memoria/localStorage, NO en DB */
+  const [openTickets, setOpenTickets] = useState<OpenTicket[]>(() => {
+    try {
+      const saved = localStorage.getItem(OPEN_TICKETS_KEY);
+      return saved ? JSON.parse(saved) as OpenTicket[] : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
+
+  /* Save / label BottomSheet */
+  const [showRefSheet, setShowRefSheet] = useState(false);
+  const [pendingRef, setPendingRef] = useState("");
+
+  /* Confirm-delete-ticket modal */
+  const [ticketToDelete, setTicketToDelete] = useState<OpenTicket | null>(null);
 
   /* Screen routing */
   const [screen, setScreen] = useState<Screen>("pos");
@@ -280,11 +314,13 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
   /* Print */
   const [printLoading, setPrintLoading] = useState(false);
 
-  /* Orders list */
-  const [orders, setOrders] = useState<SavedOrder[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
-  const [orderToCancel, setOrderToCancel] = useState<SavedOrder | null>(null);
-  const [canceling, setCanceling] = useState(false);
+  /* Paid orders history */
+  const [paidOrders, setPaidOrders] = useState<PaidSale[]>([]);
+  const [loadingPaid, setLoadingPaid] = useState(false);
+  const [printingPaidId, setPrintingPaidId] = useState<number | null>(null);
+  const [selectedPaidSale, setSelectedPaidSale] = useState<PaidSale | null>(null);
+  const [paidSaleItems, setPaidSaleItems] = useState<SaleDetailItem[]>([]);
+  const [loadingPaidDetail, setLoadingPaidDetail] = useState(false);
 
   /* Animations */
   const [flashId, setFlashId] = useState<number | null>(null);
@@ -309,20 +345,13 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
   const [showPaySheet, setShowPaySheet]       = useState(false);
   const [payLoading, setPayLoading]           = useState(false);
   const [payNoTipLoading, setPayNoTipLoading] = useState(false);
-
-  /* Save / ref BottomSheet */
-  const [showRefSheet, setShowRefSheet] = useState(false);
-  const [pendingRef, setPendingRef] = useState("");
-  const [saveLoading, setSaveLoading] = useState(false);
+  const [tipPercentage, setTipPercentage]     = useState(0);
 
   /* Split bill sheet */
   const [showSplitSheet, setShowSplitSheet] = useState(false);
 
   const sensors = useSensors(
-    // Mouse: empieza al mover 8px
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    // Touch: espera 150ms con dedo quieto (±12px) antes de activar drag
-    // delay bajo = responde rápido; tolerance alta = no cancela si el dedo tiembla
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 12 } }),
   );
 
@@ -348,28 +377,45 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
     }
   }, []);
 
-  const loadOrders = useCallback(async () => {
-    setLoadingOrders(true);
+  const loadPaidOrders = useCallback(async () => {
+    setLoadingPaid(true);
     try {
-      const data = await apiRequest("/orders?status=pending") as SavedOrder[];
-      if (mountedRef.current) setOrders(data ?? []);
+      const res = await apiRequest("/sales/paid") as { success?: boolean; data?: PaidSale[] };
+      if (mountedRef.current) setPaidOrders(res?.data ?? []);
     } catch {
-      if (mountedRef.current) show("Error cargando órdenes", { type: "error" });
+      /* non-critical */
     } finally {
-      if (mountedRef.current) setLoadingOrders(false);
+      if (mountedRef.current) setLoadingPaid(false);
     }
-  }, [show]);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     void loadProducts();
     void loadCategories();
+    apiRequest("/settings/tip")
+      .then((r: unknown) => {
+        const pct = Number((r as Record<string, unknown>)?.value ?? 0);
+        if (mountedRef.current) setTipPercentage(isFinite(pct) ? pct : 0);
+      })
+      .catch(() => {});
     return () => { mountedRef.current = false; };
   }, [loadProducts, loadCategories]);
 
   useEffect(() => {
-    if (screen === "orders") void loadOrders();
-  }, [screen, loadOrders]);
+    if (screen === "orders") {
+      void loadPaidOrders();
+    }
+  }, [screen, loadPaidOrders]);
+
+  /* Persistir openTickets en localStorage */
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPEN_TICKETS_KEY, JSON.stringify(openTickets));
+    } catch {
+      /* quota / private mode — ignorar */
+    }
+  }, [openTickets]);
 
   /* ── Filtered products ─────────────────────────────────── */
 
@@ -454,102 +500,98 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
     );
   };
 
-  /* ── Order actions ────────────────────────────────────── */
-
-  const handleSaveOrder = async () => {
-    if (cart.length === 0) { show("El carrito está vacío", { type: "warning" }); return; }
-    setSaveLoading(true);
-    try {
-      const body = {
-        reference: pendingRef || orderRef || undefined,
-        items: cart.map(i => ({ product_id: i.productId, quantity: i.quantity, price: i.price, notes: i.notes || null })),
-        total: cartTotal,
-        order_id: currentOrderId ?? undefined,
-        notes: orderNotes || null,
-      };
-      const saved = await apiRequest(
-        currentOrderId ? `/orders/${currentOrderId}` : "/orders",
-        { method: currentOrderId ? "PUT" : "POST", body: JSON.stringify(body) },
-      ) as { id: number; monthly_number?: number; reference: string };
-
-      if (mountedRef.current) {
-        setCurrentOrderId(saved.id);
-        setCurrentOrderMonthlyNum(saved.monthly_number ?? null);
-        setOrderRef(saved.reference ?? "");
-        setPendingRef("");
-        setShowRefSheet(false);
-        show(`Orden "${saved.reference}" guardada`, { type: "success" });
-      }
-    } catch (err: unknown) {
-      if (mountedRef.current) {
-        show(err instanceof Error ? err.message : "Error al guardar", { type: "error" });
-      }
-    } finally {
-      if (mountedRef.current) setSaveLoading(false);
-    }
-  };
-
-  const handleNewOrder = () => {
+  const clearCart = () => {
     setCart([]);
     setOrderNotes("");
     setEditingItemNotesId(null);
-    setCurrentOrderId(null);
-    setCurrentOrderMonthlyNum(null);
-    setOrderRef("");
+    setActiveTicketId(null);
+  };
+
+  /* ── Open tickets (memoria local) ─────────────────────── */
+
+  const handleSaveOrder = () => {
+    if (cart.length === 0) {
+      show("El carrito está vacío", { type: "warning" });
+      return;
+    }
+    const label = (pendingRef || "").trim()
+      || (activeTicketId
+        ? openTickets.find(t => t.id === activeTicketId)?.label ?? `Orden ${openTickets.length + 1}`
+        : `Orden ${openTickets.length + 1}`);
+
+    const snapshot: OpenTicket = {
+      id: activeTicketId ?? `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      label,
+      cart,
+      notes: orderNotes,
+      createdAt: Date.now(),
+    };
+
+    setOpenTickets(prev => {
+      const idx = prev.findIndex(t => t.id === snapshot.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...snapshot, createdAt: prev[idx].createdAt };
+        return next;
+      }
+      return [snapshot, ...prev];
+    });
+
+    show(`Orden "${label}" guardada`, { type: "success" });
+    setShowRefSheet(false);
     setPendingRef("");
+    clearCart();
+  };
+
+  const loadTicket = (ticket: OpenTicket) => {
+    setCart(ticket.cart);
+    setOrderNotes(ticket.notes);
+    setActiveTicketId(ticket.id);
+    setEditingItemNotesId(null);
     setScreen("pos");
   };
 
-  const loadOrder = (order: SavedOrder) => {
-    void apiRequest(`/orders/${order.id}`).then((detail: unknown) => {
-      const d = detail as { items?: Array<{ product_id: number; product_name?: string; name?: string; price: number | string; quantity: number; notes?: string }>; notes?: string };
-      const items: CartItem[] = (d.items ?? []).map(i => ({
-        productId: i.product_id,
-        name: i.product_name ?? i.name ?? "Producto",
-        price: toNum(i.price),
-        quantity: i.quantity,
-        notes: i.notes || undefined,
-      }));
-      if (mountedRef.current) {
-        setCart(items);
-        setOrderNotes(d.notes || "");
-        setCurrentOrderId(order.id);
-        setCurrentOrderMonthlyNum(order.monthly_number ?? null);
-        setOrderRef(order.reference ?? "");
-        setScreen("pos");
-      }
-    }).catch(() => {
-      show("Error cargando orden", { type: "error" });
-    });
+  const deleteTicket = (id: string) => {
+    setOpenTickets(prev => prev.filter(t => t.id !== id));
+    if (activeTicketId === id) setActiveTicketId(null);
+    setTicketToDelete(null);
+  };
+
+  /* ── Actions ──────────────────────────────────────────── */
+
+  const handleNewOrder = () => {
+    clearCart();
+    setScreen("pos");
   };
 
   const handlePay = async ({ noTip = false }: { noTip?: boolean } = {}) => {
     if (cart.length === 0) return;
     noTip ? setPayNoTipLoading(true) : setPayLoading(true);
     try {
+      const activeTicket = activeTicketId
+        ? openTickets.find(t => t.id === activeTicketId)
+        : null;
       const body: Record<string, unknown> = {
         items: cart.map(i => ({ product_id: i.productId, quantity: i.quantity, price: i.price, notes: i.notes || null })),
         total: cartTotal,
-        order_id: currentOrderId ?? undefined,
-        reference: orderRef || undefined,
+        reference: activeTicket?.label || undefined,
         notes: orderNotes || null,
       };
-      // "Cobrar sin propina" envía explícitamente tip_amount=0 y tip_percentage=0
       if (noTip) {
         body.tip_amount     = 0;
         body.tip_percentage = 0;
       }
-      const result = await apiRequest("/sales", { method: "POST", body: JSON.stringify(body) }) as { id?: number };
+      const result = await apiRequest("/sales", { method: "POST", body: JSON.stringify(body) }) as { id?: number; tip_amount?: number };
 
       if (mountedRef.current) {
-        setCompletedTotal(cartTotal);
-        setCompletedRef(orderRef || "Venta");
+        setCompletedTotal(cartTotal + Number(result?.tip_amount ?? 0));
+        setCompletedRef(activeTicket?.label || "Venta");
         setCompletedSaleId(result?.id ?? null);
-        setCart([]);
-        setOrderNotes("");
-        setEditingItemNotesId(null);
-        setCurrentOrderId(null);
-        setOrderRef("");
+        // Quitar el ticket de la memoria si estaba ahí
+        if (activeTicketId) {
+          setOpenTickets(prev => prev.filter(t => t.id !== activeTicketId));
+        }
+        clearCart();
         setShowPaySheet(false);
         navigator.vibrate?.([20, 60, 20, 60, 40]);
         setScreen("completed");
@@ -582,12 +624,29 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
     }
   };
 
-  const sendKitchenTicket = async (orderId: number, targets: ('kitchen' | 'bar')[]) => {
+  /* Imprime a cocina/barra desde un ticket en memoria (sin guardar en DB) */
+  const sendKitchenTicket = async (
+    targets: ('kitchen' | 'bar')[],
+    items: CartItem[],
+    notes: string,
+    reference?: string,
+  ) => {
+    if (items.length === 0) return;
     setPrintLoading(true);
     try {
       const response = await apiRequest("/print/kitchen-ticket", {
         method: "POST",
-        body: JSON.stringify({ saleId: orderId, targets }),
+        body: JSON.stringify({
+          items: items.map(i => ({
+            product_id: i.productId,
+            name: i.name,
+            quantity: i.quantity,
+            notes: i.notes || null,
+          })),
+          reference: reference || undefined,
+          notes: notes || null,
+          targets,
+        }),
         timeoutMs: 5_000,
       }) as { success?: boolean; message?: string };
 
@@ -607,18 +666,33 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
     }
   };
 
-  const cancelOrder = async () => {
-    if (!orderToCancel) return;
+  const printPaidReceipt = async (saleId: number) => {
+    setPrintingPaidId(saleId);
     try {
-      setCanceling(true);
-      await apiRequest(`/sales/${orderToCancel.id}/cancel`, { method: "POST" });
-      setOrderToCancel(null);
-      await loadOrders();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Error cancelando orden";
-      if (mountedRef.current) show(msg, { type: "error" });
+      await apiRequest("/print/receipt", {
+        method: "POST",
+        body: JSON.stringify({ sale_id: saleId }),
+        timeoutMs: 10_000,
+      });
+      if (mountedRef.current) show("Ticket enviado a la impresora", { type: "success" });
+    } catch {
+      if (mountedRef.current) show("Impresora no disponible — revisa configuración", { type: "error" });
     } finally {
-      if (mountedRef.current) setCanceling(false);
+      if (mountedRef.current) setPrintingPaidId(null);
+    }
+  };
+
+  const openPaidSaleDetail = async (sale: PaidSale) => {
+    setSelectedPaidSale(sale);
+    setPaidSaleItems([]);
+    setLoadingPaidDetail(true);
+    try {
+      const res = await apiRequest(`/sales/${sale.id}`) as { success?: boolean; data?: { items?: SaleDetailItem[]; [k: string]: unknown } };
+      if (mountedRef.current) setPaidSaleItems(res?.data?.items ?? []);
+    } catch {
+      /* mostrar sin items si falla */
+    } finally {
+      if (mountedRef.current) setLoadingPaidDetail(false);
     }
   };
 
@@ -667,14 +741,14 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
           </Button>
         )}
         <Button variant="ghost" size="md" onClick={() => { handleNewOrder(); setScreen("orders"); }}>
-          Ver órdenes guardadas
+          Ver órdenes
         </Button>
       </div>
     );
   }
 
   /* ============================================================
-     SCREEN: Orders list
+     SCREEN: Orders history (solo ventas cobradas)
   ============================================================ */
   if (screen === "orders") {
     return (
@@ -684,149 +758,268 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
           <button className="ps-icon-btn" onClick={() => setScreen("pos")} aria-label="Volver al POS">
             <BackIcon />
           </button>
-          <h1 className="ps-orders-title">Órdenes guardadas</h1>
+          <h1 className="ps-orders-title">Órdenes</h1>
           <Button variant="primary" size="md" onClick={handleNewOrder}>
             + Nueva venta
           </Button>
         </div>
 
-        {loadingOrders ? (
-          <div className="ps-center"><Spinner size="lg" /></div>
-        ) : orders.length === 0 ? (
-          <div className="ps-center" style={{ flexDirection: "column", gap: 12 }}>
-            <span style={{ fontSize: 48, lineHeight: 1 }}>📋</span>
-            <p style={{ fontWeight: 700, color: "var(--text-3)" }}>No hay órdenes guardadas</p>
-          </div>
-        ) : (
-          <div className="ps-orders-list">
-            {orders.map(order => (
-              <div key={order.id} className="ps-order-card">
-                <div className="ps-order-info" onClick={() => loadOrder(order)}>
-                  <div className="ps-order-ref">{order.reference || `Orden #${order.monthly_number ?? order.id}`}</div>
-                  <div className="ps-order-meta">
-                    {order.items_count != null ? `${order.items_count} ítems · ` : ""}
-                    {new Date(order.created_at).toLocaleString("es-GT", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); void sendKitchenTicket(order.id, ['kitchen']); }}
-                    title="Enviar solo cocina"
-                    disabled={printLoading}
-                    style={{
-                      padding: "5px 7px",
-                      background: "#16a34a",
-                      color: "white",
-                      border: "none",
-                      borderRadius: 4,
-                      fontSize: 13,
-                      cursor: printLoading ? "not-allowed" : "pointer",
-                      opacity: printLoading ? 0.6 : 1,
-                    }}
-                  >
-                    🍳
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); void sendKitchenTicket(order.id, ['bar']); }}
-                    title="Enviar solo barra"
-                    disabled={printLoading}
-                    style={{
-                      padding: "5px 7px",
-                      background: "#2563eb",
-                      color: "white",
-                      border: "none",
-                      borderRadius: 4,
-                      fontSize: 13,
-                      cursor: printLoading ? "not-allowed" : "pointer",
-                      opacity: printLoading ? 0.6 : 1,
-                    }}
-                  >
-                    🥤
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); void sendKitchenTicket(order.id, ['kitchen', 'bar']); }}
-                    title="Enviar a cocina y barra"
-                    disabled={printLoading}
-                    style={{
-                      padding: "5px 7px",
-                      background: "#f59e0b",
-                      color: "white",
-                      border: "none",
-                      borderRadius: 4,
-                      fontSize: 13,
-                      cursor: printLoading ? "not-allowed" : "pointer",
-                      opacity: printLoading ? 0.6 : 1,
-                    }}
-                  >
-                    📋
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setOrderToCancel(order);
-                    }}
-                    title="Cancelar orden"
-                    style={{
-                      padding: "6px 8px",
-                      background: "#ef4444",
-                      color: "white",
-                      border: "none",
-                      borderRadius: 4,
-                      fontSize: 14,
-                      cursor: "pointer",
-                    }}
-                  >
-                    🗑
-                  </button>
-                  <span className="ps-order-total">{fmt(toNum(order.total))}</span>
-                  <span className="ps-order-chevron"><ChevronRightIcon /></span>
-                </div>
+        <div className="ps-orders-scroll">
+          {/* ── Abiertas (memoria local) ── */}
+          {openTickets.length > 0 && (
+            <>
+              <div className="ps-orders-section-title">
+                Abiertas <span className="ps-orders-count">{openTickets.length}</span>
               </div>
-            ))}
-          </div>
-        )}
+              <div className="ps-orders-list">
+                {openTickets.map(ticket => {
+                  const ticketTotal = ticket.cart.reduce((s, i) => s + i.price * i.quantity, 0);
+                  const itemsCount = ticket.cart.reduce((s, i) => s + i.quantity, 0);
+                  return (
+                    <div key={ticket.id} className="ps-order-card">
+                      <div className="ps-order-info" onClick={() => loadTicket(ticket)}>
+                        <div className="ps-order-ref">{ticket.label}</div>
+                        <div className="ps-order-meta">
+                          {itemsCount} ítems · {new Date(ticket.createdAt).toLocaleTimeString("es-GT", { timeStyle: "short" })}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); void sendKitchenTicket(['kitchen'], ticket.cart, ticket.notes, ticket.label); }}
+                          title="Enviar solo cocina"
+                          disabled={printLoading}
+                          style={{
+                            padding: "5px 7px",
+                            background: "var(--printer-kitchen)",
+                            color: "white",
+                            border: "none",
+                            borderRadius: 4,
+                            fontSize: 13,
+                            cursor: printLoading ? "not-allowed" : "pointer",
+                            opacity: printLoading ? 0.6 : 1,
+                          }}
+                        >
+                          🍳
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); void sendKitchenTicket(['bar'], ticket.cart, ticket.notes, ticket.label); }}
+                          title="Enviar solo barra"
+                          disabled={printLoading}
+                          style={{
+                            padding: "5px 7px",
+                            background: "var(--printer-bar)",
+                            color: "white",
+                            border: "none",
+                            borderRadius: 4,
+                            fontSize: 13,
+                            cursor: printLoading ? "not-allowed" : "pointer",
+                            opacity: printLoading ? 0.6 : 1,
+                          }}
+                        >
+                          🥤
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); void sendKitchenTicket(['kitchen', 'bar'], ticket.cart, ticket.notes, ticket.label); }}
+                          title="Enviar a cocina y barra"
+                          disabled={printLoading}
+                          style={{
+                            padding: "5px 7px",
+                            background: "var(--printer-both)",
+                            color: "white",
+                            border: "none",
+                            borderRadius: 4,
+                            fontSize: 13,
+                            cursor: printLoading ? "not-allowed" : "pointer",
+                            opacity: printLoading ? 0.6 : 1,
+                          }}
+                        >
+                          📋
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setTicketToDelete(ticket); }}
+                          title="Eliminar orden"
+                          style={{
+                            padding: "6px 8px",
+                            background: "var(--printer-cancel)",
+                            color: "white",
+                            border: "none",
+                            borderRadius: 4,
+                            fontSize: 14,
+                            cursor: "pointer",
+                          }}
+                        >
+                          🗑
+                        </button>
+                        <span className="ps-order-total">{fmt(ticketTotal)}</span>
+                        <span className="ps-order-chevron"><ChevronRightIcon /></span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* ── Separador ── */}
+          {openTickets.length > 0 && paidOrders.length > 0 && (
+            <div className="ps-orders-divider" />
+          )}
+
+          {/* ── Cobradas ── */}
+          {loadingPaid ? (
+            <div className="ps-center" style={{ minHeight: 80 }}><Spinner size="md" /></div>
+          ) : paidOrders.length > 0 ? (
+            <>
+              <div className="ps-orders-section-title">
+                Cobradas <span className="ps-orders-count ps-orders-count--paid">{paidOrders.length}</span>
+              </div>
+              <div className="ps-paid-list">
+                {paidOrders.map(sale => (
+                  <div
+                    key={sale.id}
+                    className="ps-paid-row"
+                    onClick={() => void openPaidSaleDetail(sale)}
+                  >
+                    <div className="ps-paid-row-info">
+                      <span className="ps-paid-row-ref">
+                        {sale.reference || `#${sale.monthly_number ?? sale.id}`}
+                      </span>
+                      <span className="ps-paid-row-meta">
+                        {sale.items_count != null ? `${sale.items_count} ítems · ` : ""}
+                        {new Date(sale.created_at).toLocaleTimeString("es-GT", { timeStyle: "short" })}
+                      </span>
+                    </div>
+                    <span className="ps-paid-row-total">{fmt(toNum(sale.total))}</span>
+                    <button
+                      className="ps-paid-print-btn"
+                      title="Imprimir ticket"
+                      disabled={printingPaidId === sale.id}
+                      onClick={(e) => { e.stopPropagation(); void printPaidReceipt(sale.id); }}
+                    >
+                      {printingPaidId === sale.id ? <Spinner size="sm" /> : <PrintIcon />}
+                    </button>
+                    <span className="ps-paid-row-chevron"><ChevronRightIcon /></span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : null}
+
+          {/* ── Estado vacío total ── */}
+          {!loadingPaid && openTickets.length === 0 && paidOrders.length === 0 && (
+            <div className="ps-center" style={{ flexDirection: "column", gap: 12 }}>
+              <span style={{ fontSize: 48, lineHeight: 1 }}>📋</span>
+              <p style={{ fontWeight: 700, color: "var(--text-3)" }}>No hay órdenes</p>
+            </div>
+          )}
+        </div>
       </div>
 
-      {orderToCancel && (
+      {/* ── Confirm delete ticket modal ── */}
+      {ticketToDelete && (
         <div style={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)",
           display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
         }}>
           <div style={{
-            background: "var(--surface-1, #fff)", borderRadius: 12, padding: "28px 24px",
+            background: "#fff", borderRadius: 12, padding: "28px 24px",
             maxWidth: 340, width: "90%", boxShadow: "0 8px 32px rgba(0,0,0,0.25)",
           }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Cancelar orden</h2>
-            <p style={{ margin: "12px 0 24px", color: "var(--text-2, #555)" }}>
-              ¿Deseas cancelar <strong>{orderToCancel.reference || `Orden #${orderToCancel.monthly_number ?? orderToCancel.id}`}</strong>?
-              Esta acción no se puede deshacer.
-            </p>
+            <h2 style={{ margin: "0 0 20px", fontSize: 18, fontWeight: 700, color: "#111" }}>
+              Eliminar orden
+            </h2>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button
-                onClick={() => setOrderToCancel(null)}
-                disabled={canceling}
+                onClick={() => setTicketToDelete(null)}
                 style={{
-                  padding: "10px 20px", borderRadius: 8, border: "1px solid #d1d5db",
-                  background: "transparent", cursor: canceling ? "not-allowed" : "pointer",
-                  fontWeight: 600, fontSize: 15,
+                  padding: "10px 20px", borderRadius: 8, border: "1px solid #ccc",
+                  background: "#fff", color: "#111",
+                  cursor: "pointer", fontWeight: 600, fontSize: 15,
                 }}
               >
                 Volver
               </button>
               <button
-                onClick={() => void cancelOrder()}
-                disabled={canceling}
+                onClick={() => deleteTicket(ticketToDelete.id)}
                 style={{
                   padding: "10px 20px", borderRadius: 8, border: "none",
-                  background: "#ef4444", color: "white",
-                  cursor: canceling ? "not-allowed" : "pointer",
-                  fontWeight: 600, fontSize: 15, opacity: canceling ? 0.7 : 1,
+                  background: "#dc2626", color: "#fff",
+                  cursor: "pointer", fontWeight: 600, fontSize: 15,
                 }}
               >
-                {canceling ? "Cancelando..." : "Sí, cancelar"}
+                Aceptar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedPaidSale && (
+        <div
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)",
+            display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100,
+          }}
+          onClick={() => setSelectedPaidSale(null)}
+        >
+          <div
+            className="ps-paid-detail"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ps-paid-detail-header">
+              <div>
+                <div className="ps-paid-detail-title">
+                  {selectedPaidSale.reference || `Venta #${selectedPaidSale.monthly_number ?? selectedPaidSale.id}`}
+                </div>
+                <div className="ps-paid-detail-time">
+                  {new Date(selectedPaidSale.created_at).toLocaleString("es-GT", { dateStyle: "short", timeStyle: "short" })}
+                </div>
+              </div>
+              <button
+                className="ps-icon-btn"
+                onClick={() => setSelectedPaidSale(null)}
+                aria-label="Cerrar"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="ps-paid-detail-items">
+              {loadingPaidDetail ? (
+                <div className="ps-center" style={{ minHeight: 80 }}><Spinner size="md" /></div>
+              ) : paidSaleItems.length === 0 ? (
+                <p style={{ color: "var(--text-3)", textAlign: "center", padding: "20px 0" }}>Sin detalle de ítems</p>
+              ) : (
+                paidSaleItems.map(item => (
+                  <div key={item.id} className="ps-paid-detail-item">
+                    <span className="ps-paid-detail-item-qty">{item.quantity}×</span>
+                    <span className="ps-paid-detail-item-name">{item.name}</span>
+                    <span className="ps-paid-detail-item-price">{fmt(toNum(item.price) * item.quantity)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="ps-paid-detail-footer">
+              <div className="ps-paid-detail-total">
+                <span>Total</span>
+                <span>{fmt(toNum(selectedPaidSale.total))}</span>
+              </div>
+              {toNum(selectedPaidSale.tip_amount) > 0 && (
+                <div className="ps-paid-detail-tip">
+                  <span>Propina incluida</span>
+                  <span>{fmt(toNum(selectedPaidSale.tip_amount))}</span>
+                </div>
+              )}
+              <button
+                className="ps-paid-detail-print-btn"
+                disabled={printingPaidId === selectedPaidSale.id}
+                onClick={() => void printPaidReceipt(selectedPaidSale.id)}
+              >
+                {printingPaidId === selectedPaidSale.id
+                  ? <Spinner size="sm" />
+                  : <><PrintIcon /><span>Imprimir ticket</span></>
+                }
               </button>
             </div>
           </div>
@@ -861,9 +1054,25 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
             className="ps-sidebar-btn"
             onClick={() => setScreen("orders")}
             aria-label="Órdenes"
+            style={{ position: "relative" }}
           >
             <ListIcon />
             <span>Órdenes</span>
+            {openTickets.length > 0 && (
+              <span style={{
+                position: "absolute",
+                top: 6,
+                right: 8,
+                background: "var(--fx-yellow)",
+                color: "var(--fx-coal)",
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                padding: "1px 6px",
+                minWidth: 16,
+                textAlign: "center",
+              }}>{openTickets.length}</span>
+            )}
           </button>
 
           <div className="ps-sidebar-spacer" />
@@ -960,7 +1169,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
 
           {/* Product grid */}
           <div className={`ps-grid-wrap${reorderMode ? " ps-grid-wrap--reorder" : ""}`} ref={gridRef}>
-            {/* Pull-to-refresh indicator */}
             {gridPulling && (
               <div className="ps-ptr-indicator" style={{ "--ptr-progress": pullProgress } as React.CSSProperties}>
                 <Spinner size="sm" />
@@ -1030,7 +1238,9 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
           <div className="ps-ticket-header">
             <div className="ps-ticket-label">Ticket actual</div>
             <div className="ps-ticket-ref">
-              {orderRef || (currentOrderId ? `Orden #${currentOrderMonthlyNum ?? currentOrderId}` : "Nueva venta")}
+              {activeTicketId
+                ? (openTickets.find(t => t.id === activeTicketId)?.label ?? "Nueva venta")
+                : "Nueva venta"}
             </div>
           </div>
 
@@ -1059,7 +1269,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                     <div className="ps-ticket-qty-row">
                       <button
                         className="ps-ticket-qty-btn"
-                        onPointerDown={e => e.preventDefault()}
                         onClick={() => decreaseQty(item.productId)}
                         aria-label="Quitar uno"
                       >
@@ -1067,7 +1276,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                       </button>
                       <button
                         className="ps-ticket-qty"
-                        onPointerDown={e => e.preventDefault()}
                         onClick={() => {
                           setQtyItem(item);
                           setQtyValue(String(item.quantity));
@@ -1079,7 +1287,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                       </button>
                       <button
                         className="ps-ticket-qty-btn"
-                        onPointerDown={e => e.preventDefault()}
                         onClick={() => increaseQty(item.productId)}
                         aria-label="Agregar uno"
                       >
@@ -1088,11 +1295,10 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                       <button
                         className="ps-ticket-qty-btn"
                         title={item.notes ? `Nota: ${item.notes}` : "Agregar nota"}
-                        onPointerDown={e => e.preventDefault()}
                         onClick={() => setEditingItemNotesId(editingItemNotesId === item.productId ? null : item.productId)}
                         style={{
-                          background: item.notes ? "#fbbf24" : "inherit",
-                          color: item.notes ? "#78350f" : "inherit",
+                          background: item.notes ? "var(--fx-yellow)" : "inherit",
+                          color: item.notes ? "var(--fx-coal)" : "inherit",
                         }}
                         aria-label="Nota del ítem"
                       >
@@ -1100,7 +1306,7 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                       </button>
                     </div>
                     {editingItemNotesId === item.productId && (
-                      <div style={{ padding: "6px 0", marginTop: 6, borderTop: "1px solid #e5e7eb" }}>
+                      <div style={{ padding: "6px 0", marginTop: 6, borderTop: "1px solid var(--border)" }}>
                         <input
                           type="text"
                           autoFocus
@@ -1116,7 +1322,7 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                           style={{
                             width: "100%",
                             padding: "6px 8px",
-                            border: "1px solid #fbbf24",
+                            border: "1px solid var(--fx-yellow)",
                             borderRadius: 4,
                             fontSize: 13,
                             boxSizing: "border-box",
@@ -1127,8 +1333,8 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                     {item.notes && editingItemNotesId !== item.productId && (
                       <div style={{
                         fontSize: 11,
-                        color: "#78350f",
-                        background: "#fef3c7",
+                        color: "var(--fx-coal)",
+                        background: "var(--primary-bg)",
                         padding: "2px 8px",
                         marginTop: 4,
                         borderRadius: 3,
@@ -1143,8 +1349,8 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
           )}
 
           <div className="ps-ticket-footer">
-            <div style={{ padding: "8px 10px", borderBottom: "1px solid #e5e7eb", marginBottom: 8 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: "#4b5563", display: "block", marginBottom: 4 }}>
+            <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", marginBottom: 8 }}>
+              <label style={{ fontSize: 12, fontWeight: 600, color: "var(--text-3)", display: "block", marginBottom: 4 }}>
                 📋 Nota general:
               </label>
               <textarea
@@ -1155,7 +1361,7 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
                 style={{
                   width: "100%",
                   padding: "6px 8px",
-                  border: "1px solid #d1d5db",
+                  border: "1px solid var(--border)",
                   borderRadius: 4,
                   fontSize: 13,
                   fontFamily: "inherit",
@@ -1174,11 +1380,17 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
               variant="secondary"
               size="lg"
               fullWidth
-              loading={saveLoading}
               disabled={cart.length === 0}
-              onClick={() => { if (cart.length > 0) setShowRefSheet(true); }}
+              onClick={() => {
+                if (cart.length === 0) return;
+                const activeLabel = activeTicketId
+                  ? openTickets.find(t => t.id === activeTicketId)?.label ?? ""
+                  : "";
+                setPendingRef(activeLabel);
+                setShowRefSheet(true);
+              }}
             >
-              Guardar orden
+              {activeTicketId ? "Actualizar orden" : "Guardar orden"}
             </Button>
 
             <Button
@@ -1245,13 +1457,30 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
       >
         <div style={{ padding: "0 20px 32px", display: "flex", flexDirection: "column", gap: 12 }}>
 
-          {/* Total */}
           <div style={{ textAlign: "center", paddingBottom: 4 }}>
-            <p className="ps-pay-total-label">Total a cobrar</p>
-            <p className="ps-pay-total-amount">{fmt(cartTotal)}</p>
+            {tipPercentage > 0 ? (
+              <>
+                <p className="ps-pay-total-label">Subtotal</p>
+                <p className="ps-pay-total-amount" style={{ fontSize: "1.4rem" }}>{fmt(cartTotal)}</p>
+                <p className="ps-pay-total-label" style={{ marginTop: 6 }}>
+                  Propina ({tipPercentage}%)&nbsp;&nbsp;
+                  <span style={{ fontWeight: 700 }}>
+                    {fmt(Math.round(cartTotal * tipPercentage) / 100)}
+                  </span>
+                </p>
+                <p className="ps-pay-total-label" style={{ marginTop: 4 }}>Total</p>
+                <p className="ps-pay-total-amount">
+                  {fmt(cartTotal + Math.round(cartTotal * tipPercentage) / 100)}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="ps-pay-total-label">Total a cobrar</p>
+                <p className="ps-pay-total-amount">{fmt(cartTotal)}</p>
+              </>
+            )}
           </div>
 
-          {/* Confirmar cobro (flujo normal) */}
           <Button
             variant="primary"
             size="xl"
@@ -1263,7 +1492,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
             Confirmar cobro
           </Button>
 
-          {/* Divisor */}
           <div style={{
             display: "flex", alignItems: "center", gap: 10,
             fontSize: 12, color: "var(--text-3)", fontWeight: 600,
@@ -1273,7 +1501,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
             <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
           </div>
 
-          {/* Cobrar sin propina */}
           <Button
             variant="secondary"
             size="lg"
@@ -1291,7 +1518,6 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
             </span>
           </Button>
 
-          {/* Cancelar */}
           <Button
             variant="ghost"
             size="md"
@@ -1310,27 +1536,25 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
         onClose={() => setShowSplitSheet(false)}
         cart={cart}
         cartTotal={cartTotal}
-        orderRef={orderRef}
-        currentOrderId={currentOrderId}
         onAllPaid={(saleId) => {
           setCompletedSaleId(saleId);
           setCompletedTotal(cartTotal);
-          setCompletedRef(orderRef);
-          setCart([]);
-          setCurrentOrderId(null);
-          setOrderRef("");
+          setCompletedRef("Cuenta dividida");
+          if (activeTicketId) {
+            setOpenTickets(prev => prev.filter(t => t.id !== activeTicketId));
+          }
+          clearCart();
           setShowSplitSheet(false);
           setScreen("completed");
         }}
       />
 
-      {/* ── Save / ref BottomSheet ────────────────────── */}
+      {/* ── Save order BottomSheet ────────────────────── */}
       <BottomSheet
         open={showRefSheet}
-        onClose={() => !saveLoading && setShowRefSheet(false)}
+        onClose={() => setShowRefSheet(false)}
         height="auto"
-        title="Guardar orden"
-        draggable={!saveLoading}
+        title={activeTicketId ? "Actualizar orden" : "Guardar orden"}
       >
         <div style={{ padding: "0 20px 32px", display: "flex", flexDirection: "column", gap: 14 }}>
           <input
@@ -1338,17 +1562,17 @@ export default function PosScreen({ role, onGoToAdmin, onLogout }: Props) {
             placeholder="Referencia — mesa, cliente... (opcional)"
             value={pendingRef}
             onChange={e => setPendingRef(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter") void handleSaveOrder(); }}
+            onKeyDown={e => { if (e.key === "Enter") handleSaveOrder(); }}
+            autoFocus
             autoComplete="off"
           />
           <Button
             variant="primary"
             size="lg"
             fullWidth
-            loading={saveLoading}
-            onClick={() => void handleSaveOrder()}
+            onClick={handleSaveOrder}
           >
-            Guardar
+            {activeTicketId ? "Actualizar" : "Guardar"}
           </Button>
         </div>
       </BottomSheet>

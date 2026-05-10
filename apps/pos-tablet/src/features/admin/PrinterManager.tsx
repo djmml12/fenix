@@ -29,7 +29,7 @@ const DEFAULT: PrinterConfig = {
   margin_top_mm: 3, margin_bottom_mm: 5,
   margin_left_mm: 2, margin_right_mm: 2,
   header_text: "", footer_text: "",
-  logo_data_url: "",
+  logo_data_url: "", logo_size_pct: 100,
 };
 
 const BAR_DEFAULT: BarPrinterConfig = {
@@ -37,6 +37,67 @@ const BAR_DEFAULT: BarPrinterConfig = {
 };
 
 const MAX_LOGO_BYTES = 150_000;
+
+const ConnectionForm = ({
+  cfg, onSet,
+}: {
+  cfg: { ip: string; port: string; cups_url: string };
+  onSet: (key: "ip" | "port" | "cups_url", val: string) => void;
+}) => (
+  <div className="pc-section">
+    <div className="pc-section-title">Conexión</div>
+    <Input
+      label="URL de impresora CUPS (opcional)"
+      value={cfg.cups_url}
+      onChange={e => onSet("cups_url", e.target.value)}
+      placeholder="http://192.168.0.16:631/printers/80Series2"
+      inputMode="url"
+      autoComplete="off"
+    />
+    {cfg.cups_url.trim() ? (
+      <p className="pc-cups-hint">CUPS activo — los campos IP y Puerto se ignoran.</p>
+    ) : (
+      <>
+        <Input
+          label="IP de la impresora"
+          value={cfg.ip}
+          onChange={e => onSet("ip", e.target.value)}
+          placeholder="192.168.1.100"
+          inputMode="url"
+          autoComplete="off"
+        />
+        <Input
+          label="Puerto"
+          value={cfg.port}
+          onChange={e => onSet("port", e.target.value)}
+          inputMode="numeric"
+        />
+      </>
+    )}
+  </div>
+);
+
+const PaperToggle = ({
+  value, onChange,
+}: {
+  value: "58" | "80";
+  onChange: (v: "58" | "80") => void;
+}) => (
+  <div className="pc-section">
+    <div className="pc-section-title">Ancho de papel</div>
+    <div className="pc-paper-toggle">
+      {(["58", "80"] as const).map(w => (
+        <button
+          key={w}
+          className={`pc-paper-btn${value === w ? " pc-paper-btn--active" : ""}`}
+          onClick={() => onChange(w)}
+        >
+          {w} mm
+        </button>
+      ))}
+    </div>
+  </div>
+);
 
 export default function PrinterManager() {
   const { show }    = useToast();
@@ -82,6 +143,7 @@ export default function PrinterManager() {
             header_text:      String(inner?.header_text      ?? prev.header_text),
             footer_text:      String(inner?.footer_text      ?? prev.footer_text),
             logo_data_url:    String(inner?.logo_data_url    ?? prev.logo_data_url),
+            logo_size_pct:    Number(inner?.logo_size_pct    ?? prev.logo_size_pct),
           }));
 
           const barInner = ((barRes?.data ?? barRes) as Record<string, unknown>);
@@ -180,6 +242,7 @@ export default function PrinterManager() {
           header_text:      config.header_text,
           footer_text:      config.footer_text,
           logo_data_url:    config.logo_data_url,
+          logo_size_pct:    config.logo_size_pct,
         }),
       });
       if (mountedRef.current) show("Configuración guardada", { type: "success" });
@@ -275,67 +338,6 @@ export default function PrinterManager() {
     }
   };
 
-  const ConnectionForm = ({
-    cfg, onSet,
-  }: {
-    cfg: { ip: string; port: string; cups_url: string };
-    onSet: (key: "ip" | "port" | "cups_url", val: string) => void;
-  }) => (
-    <div className="pc-section">
-      <div className="pc-section-title">Conexión</div>
-      <Input
-        label="URL de impresora CUPS (opcional)"
-        value={cfg.cups_url}
-        onChange={e => onSet("cups_url", e.target.value)}
-        placeholder="http://192.168.0.16:631/printers/80Series2"
-        inputMode="url"
-        autoComplete="off"
-      />
-      {cfg.cups_url.trim() ? (
-        <p className="pc-cups-hint">CUPS activo — los campos IP y Puerto se ignoran.</p>
-      ) : (
-        <>
-          <Input
-            label="IP de la impresora"
-            value={cfg.ip}
-            onChange={e => onSet("ip", e.target.value)}
-            placeholder="192.168.1.100"
-            inputMode="url"
-            autoComplete="off"
-          />
-          <Input
-            label="Puerto"
-            value={cfg.port}
-            onChange={e => onSet("port", e.target.value)}
-            inputMode="numeric"
-          />
-        </>
-      )}
-    </div>
-  );
-
-  const PaperToggle = ({
-    value, onChange,
-  }: {
-    value: "58" | "80";
-    onChange: (v: "58" | "80") => void;
-  }) => (
-    <div className="pc-section">
-      <div className="pc-section-title">Ancho de papel</div>
-      <div className="pc-paper-toggle">
-        {(["58", "80"] as const).map(w => (
-          <button
-            key={w}
-            className={`pc-paper-btn${value === w ? " pc-paper-btn--active" : ""}`}
-            onClick={() => onChange(w)}
-          >
-            {w} mm
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
       <div className="av-header">
@@ -414,6 +416,19 @@ export default function PrinterManager() {
                         <span className="pc-logo-hint">PNG o JPG · máx 110 KB</span>
                       </div>
                     </div>
+                    {config.logo_data_url && (
+                      <div className="pc-logo-size-row">
+                        <span className="pc-logo-size-label">Tamaño del logo</span>
+                        <input
+                          type="range"
+                          className="pc-logo-size-slider"
+                          min={30} max={100} step={1}
+                          value={config.logo_size_pct}
+                          onChange={e => set("logo_size_pct", Number(e.target.value))}
+                        />
+                        <span className="pc-logo-size-value">{config.logo_size_pct} %</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="pc-section">

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, TouchKeyboard } from "@pos/ui-kit";
 import { apiRequest } from "../../services/api";
-import type { AuthUser } from "../../app/App";
+import { useAuth } from "@pos/auth";
+import type { AuthUser } from "@pos/types";
 import "./login.css";
 
 function EyeIcon() {
@@ -42,11 +43,8 @@ function KeyboardIcon() {
   );
 }
 
-interface Props {
-  onLogin: (user: AuthUser) => void;
-}
-
-export default function LoginPage({ onLogin }: Props) {
+export default function LoginPage() {
+  const { login } = useAuth();
   const [identifier,   setIdentifier]   = useState("");
   const [password,     setPassword]     = useState("");
   const [error,        setError]        = useState("");
@@ -83,11 +81,8 @@ export default function LoginPage({ onLogin }: Props) {
         body: JSON.stringify({ identifier: trimmedId, password }),
       }) as { token: string; user: AuthUser };
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-
       setShowKeyboard(false);
-      onLogin(data.user);
+      login(data.user, data.token);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Error al ingresar";
       setError(msg);
@@ -104,10 +99,9 @@ export default function LoginPage({ onLogin }: Props) {
       <div className="lp-left">
         <div className="lp-left-inner">
           <div className="lp-logo-ring">
-            <img src="/logo.jpeg" alt="Caligua BBQ & Grill" className="lp-logo" />
+            <img src="/logo.png" alt="Fenix" className="lp-logo" />
           </div>
-          <p className="lp-brand-name">Caligua</p>
-          <p className="lp-brand-sub">BBQ &amp; Grill</p>
+          <p className="lp-brand-name">Fenix</p>
         </div>
       </div>
 
@@ -116,7 +110,7 @@ export default function LoginPage({ onLogin }: Props) {
         <div className="lp-right-inner" ref={formRef}>
 
           <p className="lp-kicker">Acceso al sistema</p>
-          <h1 className="lp-heading">Bienvenido</h1>
+          <h1 className="lp-heading">Bienvenido al POS</h1>
 
           <div className="lp-form">
 

@@ -50,6 +50,7 @@ export function SwipeRow({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (totalActionWidth === 0) return;
+    if ((e.target as HTMLElement).closest('button, input, textarea, select, a, [role="button"]')) return;
     startXRef.current = e.clientX;
     currentDeltaRef.current = 0;
     setTranslate(0, false); // reset transition for live dragging

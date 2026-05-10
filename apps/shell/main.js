@@ -94,8 +94,11 @@ function createWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
 
   const win = new BrowserWindow({
-    width: 1280,
+    width: 1200,
     height: 800,
+    minWidth: 1024,
+    minHeight: 700,
+    useContentSize: true,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -103,6 +106,7 @@ function createWindow() {
       nodeIntegration: false,
       preload: path.join(__dirname, 'preload.js'),
       backgroundThrottling: false,
+      zoomFactor: 1,
     },
   });
 
@@ -115,7 +119,11 @@ function createWindow() {
   }
 
   win.once('ready-to-show', () => {
-    if (!win.isDestroyed()) { mainWindowReady = true; showMainWindowWhenReady(); }
+    if (!win.isDestroyed()) {
+      win.maximize();
+      mainWindowReady = true;
+      showMainWindowWhenReady();
+    }
   });
   win.on('closed', () => { if (mainWindow === win) { mainWindow = null; mainWindowReady = false; } });
 
